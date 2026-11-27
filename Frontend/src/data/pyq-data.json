@@ -698,12 +698,30 @@
           "branch": "mae"
         },
         {
+          "slug": "solid-mechanics-lab",
+          "code": "",
+          "name": "Solid Mechanics Lab",
+          "folder_id": "1j07CDsn3CSIqrrjl1wGJR_r29Tp4iPlb",
+          "pyqs_folder_id": "1j07CDsn3CSIqrrjl1wGJR_r29Tp4iPlb",
+          "notes_folder_id": "1j07CDsn3CSIqrrjl1wGJR_r29Tp4iPlb",
+          "branch": "mae"
+        },
+        {
           "slug": "theory-of-machines",
           "code": "",
           "name": "Theory of Machines",
           "folder_id": "1b0Oe6u42F6wxTHihUsSNukvaxqcoZCul",
           "pyqs_folder_id": "1b0-0SwwsEs7TKtLKYVEinyPhpTIhErsL",
           "notes_folder_id": "1HP4XQQabdSl47nJTp3sxz2pCo1Oi1hXX",
+          "branch": "mae"
+        },
+        {
+          "slug": "theory-of-machines-lab",
+          "code": "",
+          "name": "Theory Of Machines (Lab)",
+          "folder_id": "1OkMTGaypvBtPFHvzNNzu6LeM6y6pcNZM",
+          "pyqs_folder_id": "1OkMTGaypvBtPFHvzNNzu6LeM6y6pcNZM",
+          "notes_folder_id": "1OkMTGaypvBtPFHvzNNzu6LeM6y6pcNZM",
           "branch": "mae"
         },
         {
