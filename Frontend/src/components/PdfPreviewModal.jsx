@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
   Download,
+  ExternalLink,
   FileText,
   FileWarning,
   Loader2,
@@ -312,14 +313,30 @@ export default function PdfPreviewModal({ resource, onClose }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {/* Original Google Drive Viewer Option */}
+                {resource.viewUrl && (
+                  <a
+                    href={resource.viewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Open in original Google Drive viewer"
+                    aria-label={`Open ${resource.title} in Google Drive`}
+                    className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-xl text-xs font-semibold text-ink border border-line bg-surface-2/60 hover:bg-surface-2 active:scale-[0.98] transition-all duration-200"
+                  >
+                    <ExternalLink size={14} />
+                    <span className="hidden sm:inline">Drive View</span>
+                  </a>
+                )}
+
                 {/* Preserved Download Action */}
                 <a
                   href={resource.downloadUrl || "#"}
                   target="_blank"
                   rel="noopener noreferrer"
+                  title="Download file"
                   aria-label={`Download ${resource.title}`}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light active:scale-[0.98] transition-all duration-200 shadow-xs"
+                  className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light active:scale-[0.98] transition-all duration-200 shadow-xs"
                 >
                   <Download size={14} />
                   <span className="hidden sm:inline">Download</span>
@@ -350,17 +367,30 @@ export default function PdfPreviewModal({ resource, onClose }) {
                     <p className="mt-1.5 text-xs text-muted leading-relaxed">
                       {fetchError}
                     </p>
-                    {resource.downloadUrl && (
-                      <a
-                        href={resource.downloadUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light transition-colors"
-                      >
-                        <Download size={14} />
-                        Download File Instead
-                      </a>
-                    )}
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                      {resource.viewUrl && (
+                        <a
+                          href={resource.viewUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border border-line bg-surface-2/60 text-ink hover:bg-surface-2 transition-colors"
+                        >
+                          <ExternalLink size={14} />
+                          Open in Google Drive
+                        </a>
+                      )}
+                      {resource.downloadUrl && (
+                        <a
+                          href={resource.downloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light transition-colors"
+                        >
+                          <Download size={14} />
+                          Download File Instead
+                        </a>
+                      )}
+                    </div>
                   </div>
                 ) : !blobUrl ? (
                   <div className="flex flex-col items-center justify-center h-full gap-3 p-6 text-center">
