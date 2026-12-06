@@ -12,7 +12,12 @@ import {
   RotateCw,
   X,
 } from "lucide-react";
-import { RotateDirection, Viewer, Worker } from "@react-pdf-viewer/core";
+import {
+  RotateDirection,
+  SpecialZoomLevel,
+  Viewer,
+  Worker,
+} from "@react-pdf-viewer/core";
 import { defaultLayoutPlugin } from "@react-pdf-viewer/default-layout";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.js?url";
 
@@ -37,9 +42,20 @@ export default function PdfPreviewModal({ resource, onClose }) {
   const [isDark, setIsDark] = useState(() =>
     document.documentElement.classList.contains("dark")
   );
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 640 : false
+  );
   const [blobUrl, setBlobUrl] = useState(null);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [fetchError, setFetchError] = useState(null);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 640);
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   // Sync viewer theme with the site's light/dark mode
   useEffect(() => {
@@ -91,31 +107,64 @@ export default function PdfPreviewModal({ resource, onClose }) {
         } = slots;
 
         return (
-          <div className="rpv-custom-toolbar flex flex-wrap items-center justify-between gap-1.5 w-full px-2 sm:px-3 py-1.5 bg-surface-2/80 border-b border-line text-ink">
-            {/* Left: Search & Page Navigation */}
-            <div className="flex items-center gap-1">
-              <ShowSearchPopover />
-              <div className="h-4 w-px bg-line mx-0.5 hidden sm:block" />
-              <GoToPreviousPage />
-              <div className="flex items-center gap-1 text-xs font-medium px-1">
-                <div className="w-11">
-                  <CurrentPageInput />
+          <div className="rpv-custom-toolbar flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 w-full px-2 sm:px-3 py-1.5 bg-surface-2/80 border-b border-line text-ink">
+            {/* Row 1 (Mobile) / Left (Desktop): Page Navigation + Mobile Quick Actions */}
+            <div className="flex items-center justify-between sm:justify-start gap-1 w-full sm:w-auto">
+              <div className="flex items-center gap-0.5 sm:gap-1">
+                <ShowSearchPopover />
+                <div className="h-4 w-px bg-line mx-0.5 hidden sm:block" />
+                <GoToPreviousPage />
+                <div className="flex items-center gap-1 text-xs font-medium px-0.5 sm:px-1">
+                  <div className="w-10 sm:w-11">
+                    <CurrentPageInput />
+                  </div>
+                  <span className="text-muted">/</span>
+                  <NumberOfPages />
                 </div>
-                <span className="text-muted">/</span>
-                <NumberOfPages />
+                <GoToNextPage />
               </div>
-              <GoToNextPage />
+
+              {/* Mobile-only Rotation + Fullscreen on Row 1 for fast thumb access */}
+              <div className="flex sm:hidden items-center gap-0.5">
+                <Rotate direction={RotateDirection.Backward}>
+                  {(props) => (
+                    <button
+                      type="button"
+                      onClick={props.onClick}
+                      title="Rotate anticlockwise (90°)"
+                      aria-label="Rotate anticlockwise"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-ink hover:bg-surface active:bg-surface transition-colors cursor-pointer"
+                    >
+                      <RotateCcw size={15} />
+                    </button>
+                  )}
+                </Rotate>
+                <Rotate direction={RotateDirection.Forward}>
+                  {(props) => (
+                    <button
+                      type="button"
+                      onClick={props.onClick}
+                      title="Rotate clockwise (90°)"
+                      aria-label="Rotate clockwise"
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-ink hover:bg-surface active:bg-surface transition-colors cursor-pointer"
+                    >
+                      <RotateCw size={15} />
+                    </button>
+                  )}
+                </Rotate>
+                <EnterFullScreen />
+              </div>
             </div>
 
-            {/* Center: Zoom Controls */}
-            <div className="flex items-center gap-0.5 sm:gap-1">
+            {/* Row 2 (Mobile) / Center (Desktop): Zoom Controls */}
+            <div className="flex items-center justify-center sm:justify-start gap-1 w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-line/60">
               <ZoomOut />
               <Zoom />
               <ZoomIn />
             </div>
 
-            {/* Right: Rotation, Print & Fullscreen */}
-            <div className="flex items-center gap-1">
+            {/* Desktop Right: Rotation, Print & Fullscreen */}
+            <div className="hidden sm:flex items-center gap-1">
               <Rotate direction={RotateDirection.Backward}>
                 {(props) => (
                   <button
@@ -146,7 +195,7 @@ export default function PdfPreviewModal({ resource, onClose }) {
                 )}
               </Rotate>
 
-              <div className="h-4 w-px bg-line mx-0.5 hidden sm:block" />
+              <div className="h-4 w-px bg-line mx-0.5" />
               <Print />
               <EnterFullScreen />
             </div>
@@ -216,7 +265,7 @@ export default function PdfPreviewModal({ resource, onClose }) {
 
   const defaultLayoutPluginInstance = defaultLayoutPlugin({
     renderToolbar,
-    sidebarTabs: (defaultTabs) => defaultTabs,
+    sidebarTabs: (defaultTabs) => (isMobile ? [] : defaultTabs),
   });
 
   const canPreviewPdf = isPdf && Boolean(resource?.id);
@@ -241,20 +290,20 @@ export default function PdfPreviewModal({ resource, onClose }) {
             exit={{ opacity: 0, scale: 0.97, y: 10 }}
             transition={{ duration: 0.2 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full h-full sm:h-[92vh] sm:max-w-6xl sm:rounded-2xl border border-line bg-surface text-ink shadow-hover flex flex-col overflow-hidden"
+            className="w-full h-dvh sm:h-[92vh] sm:max-w-6xl sm:rounded-2xl border-0 sm:border border-line bg-surface text-ink shadow-hover flex flex-col overflow-hidden"
           >
             {/* Modal Header */}
-            <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-line bg-surface shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 shrink-0 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
-                  <FileText size={18} />
+            <div className="flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-5 py-2.5 sm:py-3 border-b border-line bg-surface shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                  <FileText size={17} />
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-sm sm:text-base font-bold text-ink truncate">
                     {resource.title}
                   </h3>
                   {(resource.subInfo || resource.meta || resource.fileSize) && (
-                    <p className="text-xs text-muted truncate">
+                    <p className="text-[11px] sm:text-xs text-muted truncate">
                       {[resource.subInfo || resource.meta, formatFileSize(resource.fileSize)]
                         .filter(Boolean)
                         .join(" • ")}
@@ -270,19 +319,19 @@ export default function PdfPreviewModal({ resource, onClose }) {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Download ${resource.title}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light active:scale-[0.98] transition-all duration-200 shadow-xs"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-1.5 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light active:scale-[0.98] transition-all duration-200 shadow-xs"
                 >
                   <Download size={14} />
-                  <span className="hidden xs:inline sm:inline">Download</span>
+                  <span className="hidden sm:inline">Download</span>
                 </a>
 
                 <button
                   type="button"
                   onClick={onClose}
                   aria-label="Close preview"
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-xl border border-line bg-surface-2/60 text-muted hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-line bg-surface-2/60 text-muted hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
                 >
-                  <X size={16} />
+                  <X size={17} />
                 </button>
               </div>
             </div>
@@ -333,6 +382,7 @@ export default function PdfPreviewModal({ resource, onClose }) {
                       <Viewer
                         key={blobUrl}
                         fileUrl={blobUrl}
+                        defaultScale={isMobile ? SpecialZoomLevel.PageWidth : undefined}
                         theme={isDark ? "dark" : "light"}
                         plugins={[defaultLayoutPluginInstance]}
                         renderLoader={(percentages) => (

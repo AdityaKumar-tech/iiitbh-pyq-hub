@@ -123,10 +123,22 @@
 
 .rpv-adhyaay-theme .rpv-core__inner-pages {
   background-color: var(--background);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 
 .rpv-adhyaay-theme .rpv-core__page-layer {
   box-shadow: var(--shadow-rest);
   border-radius: 6px;
   overflow: hidden;
+}
+
+@media (max-width: 639px) {
+  .rpv-adhyaay-theme .rpv-core__inner-page {
+    padding: 6px 4px !important;
+  }
+
+  .rpv-adhyaay-theme .rpv-default-layout__main {
+    padding: 0;
+  }
 }
