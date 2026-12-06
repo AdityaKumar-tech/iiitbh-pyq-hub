@@ -19,7 +19,14 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.js?url";
 import "@react-pdf-viewer/core/lib/styles/index.css";
 import "@react-pdf-viewer/default-layout/lib/styles/index.css";
 
-import { fetchPdfBlobUrl, getCachedPdfUrl, isPdfFile } from "../lib/driveApi";
+import {
+  fetchPdfBlobUrl,
+  formatFileSize,
+  getCachedPdfUrl,
+  getStreamPdfUrl,
+  isPdfFile,
+  LARGE_PDF_THRESHOLD_BYTES,
+} from "../lib/driveApi";
 
 // Warm browser HTTP cache for the PDF.js worker as soon as the page mounts
 if (typeof window !== "undefined") {
@@ -150,12 +157,24 @@ export default function PdfPreviewModal({ resource, onClose }) {
   );
 
   const isPdf = isPdfFile(resource);
+  const useRangeStreaming =
+    import.meta.env.PROD &&
+    isPdf &&
+    Boolean(resource?.id) &&
+    Boolean(resource?.fileSize && resource.fileSize > LARGE_PDF_THRESHOLD_BYTES);
 
-  // Fetch PDF once into memory-cached Blob URL (instant on reopen or after hover prefetch)
+  // Fetch small/medium PDFs into memory-cached Blob URL; large PDFs stream via /api/pdf Range proxy
   useEffect(() => {
     if (!resource?.id || !isPdf) {
       setBlobUrl(null);
       setDownloadProgress(0);
+      setFetchError(null);
+      return undefined;
+    }
+
+    if (useRangeStreaming) {
+      setBlobUrl(getStreamPdfUrl(resource.id));
+      setDownloadProgress(100);
       setFetchError(null);
       return undefined;
     }
@@ -193,7 +212,7 @@ export default function PdfPreviewModal({ resource, onClose }) {
     return () => {
       cancelled = true;
     };
-  }, [resource?.id, resource?.fileSize, isPdf]);
+  }, [resource?.id, resource?.fileSize, isPdf, useRangeStreaming]);
 
   const defaultLayoutPluginInstance = defaultLayoutPlugin({
     renderToolbar,
@@ -234,9 +253,11 @@ export default function PdfPreviewModal({ resource, onClose }) {
                   <h3 className="text-sm sm:text-base font-bold text-ink truncate">
                     {resource.title}
                   </h3>
-                  {(resource.subInfo || resource.meta) && (
+                  {(resource.subInfo || resource.meta || resource.fileSize) && (
                     <p className="text-xs text-muted truncate">
-                      {resource.subInfo || resource.meta}
+                      {[resource.subInfo || resource.meta, formatFileSize(resource.fileSize)]
+                        .filter(Boolean)
+                        .join(" • ")}
                     </p>
                   )}
                 </div>

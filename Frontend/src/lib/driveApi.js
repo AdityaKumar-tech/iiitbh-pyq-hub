@@ -250,8 +250,28 @@ export async function fetchPdfBlobUrl(fileId, { expectedSize = null, onProgress 
   }
 }
 
+export function formatFileSize(bytes) {
+  if (!bytes || bytes <= 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  return `${mb.toFixed(mb >= 10 ? 1 : 2)} MB`;
+}
+
+export const LARGE_PDF_THRESHOLD_BYTES = 4 * 1024 * 1024; // 4 MB
+
+export function getStreamPdfUrl(fileId) {
+  if (!fileId) return null;
+  return `/api/pdf?id=${encodeURIComponent(fileId)}`;
+}
+
 export function prefetchPdf(resource) {
   if (!resource?.id || !isPdfFile(resource)) return;
+  // Skip full-file prefetch for large PDFs in production since they stream via /api/pdf
+  if (import.meta.env.PROD && resource.fileSize && resource.fileSize > LARGE_PDF_THRESHOLD_BYTES) {
+    return;
+  }
   if (getCachedPdfUrl(resource.id) || inFlightPdfRequests.has(resource.id)) return;
   fetchPdfBlobUrl(resource.id, { expectedSize: resource.fileSize }).catch(() => {});
 }

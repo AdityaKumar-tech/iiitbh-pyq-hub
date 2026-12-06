@@ -1,8 +1,9 @@
 // src/components/ResourceRow.jsx
 import { Download, Eye, FileText } from "lucide-react";
-import { prefetchPdf } from "../lib/driveApi";
+import { formatFileSize, prefetchPdf } from "../lib/driveApi";
 
 export default function ResourceRow({ resource, Icon = FileText, badge, onPreview, onDownload }) {
+  const formattedSize = formatFileSize(resource.fileSize);
   return (
     <div className="group relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:px-5 sm:py-4 rounded-card border border-line/80 bg-surface shadow-rest transition-all duration-200 hover:shadow-hover hover:-translate-y-0.5 hover:border-primary/30 overflow-hidden">
       {/* Top Subtle Border Accent on Hover */}
@@ -28,6 +29,12 @@ export default function ResourceRow({ resource, Icon = FileText, badge, onPrevie
 
           <div className="flex items-center gap-2 mt-0.5 text-xs text-muted/90 font-medium">
             <span>{resource.meta}</span>
+            {formattedSize && (
+              <>
+                <span className="text-line">•</span>
+                <span>{formattedSize}</span>
+              </>
+            )}
             {resource.author && (
               <>
                 <span className="text-line">•</span>
