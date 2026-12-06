@@ -15,6 +15,7 @@ import Breadcrumb from "../components/Breadcrumb";
 import SubjectHeader from "../components/SubjectHeader";
 import Tabs from "../components/Tabs";
 import ResourceRow from "../components/ResourceRow";
+import PdfPreviewModal from "../components/PdfPreviewModal";
 import Footer from "../components/Footer";
 
 import pyqData from "../data/pyq-data.json";
@@ -51,6 +52,7 @@ export default function SubjectPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState("pyqs");
+  const [previewResource, setPreviewResource] = useState(null);
 
   useEffect(() => {
     let folderIdToFetch = null;
@@ -209,6 +211,7 @@ export default function SubjectPage() {
                               key={item.id}
                               resource={item}
                               Icon={ActiveIcon}
+                              onPreview={setPreviewResource}
                             />
                           ))}
                         </div>
@@ -236,6 +239,10 @@ export default function SubjectPage() {
       </div>
 
       <Footer />
+      <PdfPreviewModal
+        resource={previewResource}
+        onClose={() => setPreviewResource(null)}
+      />
     </div>
   );
 }

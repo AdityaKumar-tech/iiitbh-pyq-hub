@@ -24,6 +24,7 @@ export async function fetchPYQsFromDrive(folderId) {
       title: file.name,
       meta: `Updated ${new Date(file.modifiedTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
       type: "pyqs",
+      mimeType: file.mimeType,
       viewUrl: file.webViewLink,
       downloadUrl: file.webContentLink
     }));
@@ -102,6 +103,7 @@ export async function fetchRecentResourcesFromDrive(pyqData) {
             subjectSlug: target.subjectSlug,
             subInfo: `Sem ${target.semNumber} • ${target.subjectName}`,
             modifiedTime: file.modifiedTime,
+            mimeType: file.mimeType,
             color: target.type === "PYQ" ? "from-emerald-500 to-teal-500" : "from-indigo-500 to-violet-500",
             viewUrl: file.webViewLink,
             downloadUrl: file.webContentLink,
@@ -124,4 +126,10 @@ export async function fetchRecentResourcesFromDrive(pyqData) {
     console.error("Error fetching recent resources:", error);
     return [];
   }
+}
+
+export function getDrivePdfUrl(fileId) {
+  const apiKey = import.meta.env.VITE_GOOGLE_DRIVE_API_KEY;
+  if (!fileId || !apiKey) return null;
+  return `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(apiKey)}&supportsAllDrives=true`;
 }

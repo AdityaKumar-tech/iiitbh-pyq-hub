@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import pyqData from "../data/pyq-data.json";
 import { fetchRecentResourcesFromDrive } from "../lib/driveApi";
+import PdfPreviewModal from "./PdfPreviewModal";
 
 const FALLBACK_RESOURCES = [
   {
@@ -74,6 +75,7 @@ function ResourceSkeleton() {
 export default function RecentResources() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [previewResource, setPreviewResource] = useState(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -136,7 +138,15 @@ export default function RecentResources() {
                   href={resource.viewUrl || "#"}
                   target={isExternal ? "_blank" : "_self"}
                   rel={isExternal ? "noopener noreferrer" : ""}
-                  className="group relative h-full flex flex-col justify-between overflow-hidden rounded-3xl border border-line bg-surface/80 backdrop-blur-xl shadow-rest hover:shadow-hover transition-all duration-500 hover:-translate-y-2 p-6"
+                  onClick={
+                    isExternal
+                      ? (e) => {
+                          e.preventDefault();
+                          setPreviewResource(resource);
+                        }
+                      : undefined
+                  }
+                  className="group relative h-full flex flex-col justify-between overflow-hidden rounded-3xl border border-line bg-surface/80 backdrop-blur-xl shadow-rest hover:shadow-hover transition-all duration-500 hover:-translate-y-2 p-6 cursor-pointer"
                 >
                   {/* Ambient Glow */}
                   <div
@@ -186,6 +196,10 @@ export default function RecentResources() {
         )}
       </div>
 
+      <PdfPreviewModal
+        resource={previewResource}
+        onClose={() => setPreviewResource(null)}
+      />
     </section>
   );
 }

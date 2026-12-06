@@ -1,0 +1,311 @@
+// src/components/PdfPreviewModal.jsx
+
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  AlertCircle,
+  Download,
+  FileText,
+  FileWarning,
+  Loader2,
+  RotateCcw,
+  RotateCw,
+  X,
+} from "lucide-react";
+import { RotateDirection, Viewer, Worker } from "@react-pdf-viewer/core";
+import { defaultLayoutPlugin } from "@react-pdf-viewer/default-layout";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.js?url";
+
+import "@react-pdf-viewer/core/lib/styles/index.css";
+import "@react-pdf-viewer/default-layout/lib/styles/index.css";
+
+import { getDrivePdfUrl } from "../lib/driveApi";
+
+function isPdfResource(resource) {
+  if (!resource) return false;
+  if (resource.mimeType === "application/pdf") return true;
+  return Boolean(resource.title?.toLowerCase().endsWith(".pdf"));
+}
+
+export default function PdfPreviewModal({ resource, onClose }) {
+  const [isDark, setIsDark] = useState(() =>
+    document.documentElement.classList.contains("dark")
+  );
+
+  // Sync viewer theme with the site's light/dark mode
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      setIsDark(document.documentElement.classList.contains("dark"));
+    });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  // Lock background scroll & support Escape key to close
+  useEffect(() => {
+    if (!resource) return undefined;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [resource, onClose]);
+
+  const renderToolbar = (Toolbar) => (
+    <Toolbar>
+      {(slots) => {
+        const {
+          CurrentPageInput,
+          EnterFullScreen,
+          GoToNextPage,
+          GoToPreviousPage,
+          NumberOfPages,
+          Print,
+          Rotate,
+          ShowSearchPopover,
+          Zoom,
+          ZoomIn,
+          ZoomOut,
+        } = slots;
+
+        return (
+          <div className="rpv-custom-toolbar flex flex-wrap items-center justify-between gap-1.5 w-full px-2 sm:px-3 py-1.5 bg-surface-2/80 border-b border-line text-ink">
+            {/* Left: Search & Page Navigation */}
+            <div className="flex items-center gap-1">
+              <ShowSearchPopover />
+              <div className="h-4 w-px bg-line mx-0.5 hidden sm:block" />
+              <GoToPreviousPage />
+              <div className="flex items-center gap-1 text-xs font-medium px-1">
+                <div className="w-11">
+                  <CurrentPageInput />
+                </div>
+                <span className="text-muted">/</span>
+                <NumberOfPages />
+              </div>
+              <GoToNextPage />
+            </div>
+
+            {/* Center: Zoom Controls */}
+            <div className="flex items-center gap-0.5 sm:gap-1">
+              <ZoomOut />
+              <Zoom />
+              <ZoomIn />
+            </div>
+
+            {/* Right: Rotation, Print & Fullscreen */}
+            <div className="flex items-center gap-1">
+              <Rotate direction={RotateDirection.Backward}>
+                {(props) => (
+                  <button
+                    type="button"
+                    onClick={props.onClick}
+                    title="Rotate anticlockwise (90°)"
+                    aria-label="Rotate anticlockwise"
+                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-ink hover:bg-surface border border-transparent hover:border-line transition-colors cursor-pointer"
+                  >
+                    <RotateCcw size={15} />
+                    <span className="hidden md:inline">Left</span>
+                  </button>
+                )}
+              </Rotate>
+
+              <Rotate direction={RotateDirection.Forward}>
+                {(props) => (
+                  <button
+                    type="button"
+                    onClick={props.onClick}
+                    title="Rotate clockwise (90°)"
+                    aria-label="Rotate clockwise"
+                    className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-ink hover:bg-surface border border-transparent hover:border-line transition-colors cursor-pointer"
+                  >
+                    <RotateCw size={15} />
+                    <span className="hidden md:inline">Right</span>
+                  </button>
+                )}
+              </Rotate>
+
+              <div className="h-4 w-px bg-line mx-0.5 hidden sm:block" />
+              <Print />
+              <EnterFullScreen />
+            </div>
+          </div>
+        );
+      }}
+    </Toolbar>
+  );
+
+  const defaultLayoutPluginInstance = defaultLayoutPlugin({
+    renderToolbar,
+    sidebarTabs: (defaultTabs) => defaultTabs,
+  });
+
+  const pdfUrl = useMemo(() => {
+    if (!resource?.id) return null;
+    return getDrivePdfUrl(resource.id);
+  }, [resource?.id]);
+
+  const canPreviewPdf = isPdfResource(resource) && Boolean(pdfUrl);
+
+  return (
+    <AnimatePresence>
+      {resource && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={onClose}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-0 sm:p-4 md:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`PDF preview: ${resource.title}`}
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.97, y: 10 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 10 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full h-full sm:h-[92vh] sm:max-w-6xl sm:rounded-2xl border border-line bg-surface text-ink shadow-hover flex flex-col overflow-hidden"
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3 border-b border-line bg-surface shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 shrink-0 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                  <FileText size={18} />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-ink truncate">
+                    {resource.title}
+                  </h3>
+                  {(resource.subInfo || resource.meta) && (
+                    <p className="text-xs text-muted truncate">
+                      {resource.subInfo || resource.meta}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {/* Preserved Download Action */}
+                <a
+                  href={resource.downloadUrl || "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Download ${resource.title}`}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light active:scale-[0.98] transition-all duration-200 shadow-xs"
+                >
+                  <Download size={14} />
+                  <span className="hidden xs:inline sm:inline">Download</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close preview"
+                  className="inline-flex items-center justify-center w-8 h-8 rounded-xl border border-line bg-surface-2/60 text-muted hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Main PDF Viewer Body */}
+            <div className="flex-1 min-h-0 bg-background relative overflow-hidden">
+              {canPreviewPdf ? (
+                <Worker workerUrl={workerUrl}>
+                  <div className="h-full w-full rpv-adhyaay-theme">
+                    <Viewer
+                      key={pdfUrl}
+                      fileUrl={pdfUrl}
+                      theme={isDark ? "dark" : "light"}
+                      plugins={[defaultLayoutPluginInstance]}
+                      renderLoader={(percentages) => (
+                        <div className="flex flex-col items-center justify-center h-full gap-3 p-6 text-center">
+                          <Loader2
+                            size={32}
+                            className="animate-spin text-primary"
+                          />
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-ink">
+                              Loading PDF...
+                            </p>
+                            <p className="text-xs text-muted">
+                              {Math.round(percentages)}% loaded
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                      renderError={(error) => (
+                        <div className="flex flex-col items-center justify-center h-full p-6 text-center max-w-md mx-auto">
+                          <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mb-4">
+                            <AlertCircle size={24} />
+                          </div>
+                          <h4 className="text-base font-bold text-ink">
+                            Unable to load PDF preview
+                          </h4>
+                          <p className="mt-1.5 text-xs text-muted leading-relaxed">
+                            {error?.message ||
+                              "The file may be unavailable, restricted, or temporarily unreachable."}
+                          </p>
+                          {resource.downloadUrl && (
+                            <a
+                              href={resource.downloadUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light transition-colors"
+                            >
+                              <Download size={14} />
+                              Download File Instead
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    />
+                  </div>
+                </Worker>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full p-6 text-center max-w-md mx-auto">
+                  <div className="w-14 h-14 rounded-2xl bg-secondary/10 border border-secondary/20 text-secondary flex items-center justify-center mb-4">
+                    <FileWarning size={24} />
+                  </div>
+                  <h4 className="text-base font-bold text-ink">
+                    In-app preview is only available for PDF files
+                  </h4>
+                  <p className="mt-1.5 text-xs text-muted leading-relaxed">
+                    This resource ({resource.title}) is not a PDF document or
+                    cannot be rendered directly in the PDF viewer.
+                  </p>
+                  {resource.downloadUrl && (
+                    <a
+                      href={resource.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light transition-colors"
+                    >
+                      <Download size={14} />
+                      Download File
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

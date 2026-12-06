@@ -86,3 +86,47 @@
   --shadow-rest: var(--shadow-rest);
   --shadow-hover: var(--shadow-hover);
 }
+
+/* ===========================
+   React PDF Viewer Theme Integration
+=========================== */
+
+.rpv-adhyaay-theme .rpv-core__viewer {
+  --rpv-color-base: var(--text);
+  --rpv-color-background: var(--background);
+  --rpv-color-surface: var(--surface);
+  --rpv-color-border: var(--border);
+  --rpv-color-primary: var(--primary);
+}
+
+.rpv-adhyaay-theme .rpv-default-layout__container {
+  border: none;
+  background-color: var(--background);
+}
+
+.rpv-adhyaay-theme .rpv-default-layout__toolbar {
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0;
+  min-height: auto;
+}
+
+.rpv-adhyaay-theme .rpv-default-layout__sidebar-headers {
+  background-color: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.rpv-adhyaay-theme .rpv-default-layout__sidebar-content {
+  background-color: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.rpv-adhyaay-theme .rpv-core__inner-pages {
+  background-color: var(--background);
+}
+
+.rpv-adhyaay-theme .rpv-core__page-layer {
+  box-shadow: var(--shadow-rest);
+  border-radius: 6px;
+  overflow: hidden;
+}
