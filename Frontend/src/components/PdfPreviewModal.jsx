@@ -1,6 +1,6 @@
 // src/components/PdfPreviewModal.jsx
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
@@ -19,18 +19,20 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.js?url";
 import "@react-pdf-viewer/core/lib/styles/index.css";
 import "@react-pdf-viewer/default-layout/lib/styles/index.css";
 
-import { getDrivePdfUrl } from "../lib/driveApi";
+import { fetchPdfBlobUrl, getCachedPdfUrl, isPdfFile } from "../lib/driveApi";
 
-function isPdfResource(resource) {
-  if (!resource) return false;
-  if (resource.mimeType === "application/pdf") return true;
-  return Boolean(resource.title?.toLowerCase().endsWith(".pdf"));
+// Warm browser HTTP cache for the PDF.js worker as soon as the page mounts
+if (typeof window !== "undefined") {
+  fetch(workerUrl, { priority: "low" }).catch(() => {});
 }
 
 export default function PdfPreviewModal({ resource, onClose }) {
   const [isDark, setIsDark] = useState(() =>
     document.documentElement.classList.contains("dark")
   );
+  const [blobUrl, setBlobUrl] = useState(null);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [fetchError, setFetchError] = useState(null);
 
   // Sync viewer theme with the site's light/dark mode
   useEffect(() => {
@@ -147,17 +149,58 @@ export default function PdfPreviewModal({ resource, onClose }) {
     </Toolbar>
   );
 
+  const isPdf = isPdfFile(resource);
+
+  // Fetch PDF once into memory-cached Blob URL (instant on reopen or after hover prefetch)
+  useEffect(() => {
+    if (!resource?.id || !isPdf) {
+      setBlobUrl(null);
+      setDownloadProgress(0);
+      setFetchError(null);
+      return undefined;
+    }
+
+    const cached = getCachedPdfUrl(resource.id);
+    if (cached) {
+      setBlobUrl(cached);
+      setDownloadProgress(100);
+      setFetchError(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setBlobUrl(null);
+    setDownloadProgress(0);
+    setFetchError(null);
+
+    fetchPdfBlobUrl(resource.id, {
+      expectedSize: resource.fileSize,
+      onProgress: (pct) => {
+        if (!cancelled) setDownloadProgress(pct);
+      },
+    })
+      .then((url) => {
+        if (!cancelled) {
+          setBlobUrl(url);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setFetchError(err?.message || "Unable to load PDF preview.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resource?.id, resource?.fileSize, isPdf]);
+
   const defaultLayoutPluginInstance = defaultLayoutPlugin({
     renderToolbar,
     sidebarTabs: (defaultTabs) => defaultTabs,
   });
 
-  const pdfUrl = useMemo(() => {
-    if (!resource?.id) return null;
-    return getDrivePdfUrl(resource.id);
-  }, [resource?.id]);
-
-  const canPreviewPdf = isPdfResource(resource) && Boolean(pdfUrl);
+  const canPreviewPdf = isPdf && Boolean(resource?.id);
 
   return (
     <AnimatePresence>
@@ -226,57 +269,96 @@ export default function PdfPreviewModal({ resource, onClose }) {
             {/* Main PDF Viewer Body */}
             <div className="flex-1 min-h-0 bg-background relative overflow-hidden">
               {canPreviewPdf ? (
-                <Worker workerUrl={workerUrl}>
-                  <div className="h-full w-full rpv-adhyaay-theme">
-                    <Viewer
-                      key={pdfUrl}
-                      fileUrl={pdfUrl}
-                      theme={isDark ? "dark" : "light"}
-                      plugins={[defaultLayoutPluginInstance]}
-                      renderLoader={(percentages) => (
-                        <div className="flex flex-col items-center justify-center h-full gap-3 p-6 text-center">
-                          <Loader2
-                            size={32}
-                            className="animate-spin text-primary"
-                          />
-                          <div className="space-y-1">
-                            <p className="text-sm font-semibold text-ink">
-                              Loading PDF...
-                            </p>
-                            <p className="text-xs text-muted">
-                              {Math.round(percentages)}% loaded
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                      renderError={(error) => (
-                        <div className="flex flex-col items-center justify-center h-full p-6 text-center max-w-md mx-auto">
-                          <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mb-4">
-                            <AlertCircle size={24} />
-                          </div>
-                          <h4 className="text-base font-bold text-ink">
-                            Unable to load PDF preview
-                          </h4>
-                          <p className="mt-1.5 text-xs text-muted leading-relaxed">
-                            {error?.message ||
-                              "The file may be unavailable, restricted, or temporarily unreachable."}
-                          </p>
-                          {resource.downloadUrl && (
-                            <a
-                              href={resource.downloadUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light transition-colors"
-                            >
-                              <Download size={14} />
-                              Download File Instead
-                            </a>
-                          )}
-                        </div>
-                      )}
-                    />
+                fetchError ? (
+                  <div className="flex flex-col items-center justify-center h-full p-6 text-center max-w-md mx-auto">
+                    <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mb-4">
+                      <AlertCircle size={24} />
+                    </div>
+                    <h4 className="text-base font-bold text-ink">
+                      Unable to load PDF preview
+                    </h4>
+                    <p className="mt-1.5 text-xs text-muted leading-relaxed">
+                      {fetchError}
+                    </p>
+                    {resource.downloadUrl && (
+                      <a
+                        href={resource.downloadUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light transition-colors"
+                      >
+                        <Download size={14} />
+                        Download File Instead
+                      </a>
+                    )}
                   </div>
-                </Worker>
+                ) : !blobUrl ? (
+                  <div className="flex flex-col items-center justify-center h-full gap-3 p-6 text-center">
+                    <Loader2 size={32} className="animate-spin text-primary" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-ink">
+                        Loading PDF...
+                      </p>
+                      <p className="text-xs text-muted">
+                        {downloadProgress > 0
+                          ? `${downloadProgress}% downloaded`
+                          : "Connecting to Google Drive..."}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <Worker workerUrl={workerUrl}>
+                    <div className="h-full w-full rpv-adhyaay-theme">
+                      <Viewer
+                        key={blobUrl}
+                        fileUrl={blobUrl}
+                        theme={isDark ? "dark" : "light"}
+                        plugins={[defaultLayoutPluginInstance]}
+                        renderLoader={(percentages) => (
+                          <div className="flex flex-col items-center justify-center h-full gap-3 p-6 text-center">
+                            <Loader2
+                              size={32}
+                              className="animate-spin text-primary"
+                            />
+                            <div className="space-y-1">
+                              <p className="text-sm font-semibold text-ink">
+                                Rendering PDF...
+                              </p>
+                              <p className="text-xs text-muted">
+                                {Math.round(percentages)}%
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                        renderError={(error) => (
+                          <div className="flex flex-col items-center justify-center h-full p-6 text-center max-w-md mx-auto">
+                            <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex items-center justify-center mb-4">
+                              <AlertCircle size={24} />
+                            </div>
+                            <h4 className="text-base font-bold text-ink">
+                              Unable to render PDF preview
+                            </h4>
+                            <p className="mt-1.5 text-xs text-muted leading-relaxed">
+                              {error?.message ||
+                                "The file may be corrupted or unsupported."}
+                            </p>
+                            {resource.downloadUrl && (
+                              <a
+                                href={resource.downloadUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-primary text-surface hover:bg-primary-light transition-colors"
+                              >
+                                <Download size={14} />
+                                Download File Instead
+                              </a>
+                            )}
+                          </div>
+                        )}
+                      />
+                    </div>
+                  </Worker>
+                )
               ) : (
                 <div className="flex flex-col items-center justify-center h-full p-6 text-center max-w-md mx-auto">
                   <div className="w-14 h-14 rounded-2xl bg-secondary/10 border border-secondary/20 text-secondary flex items-center justify-center mb-4">

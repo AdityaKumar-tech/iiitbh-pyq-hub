@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import pyqData from "../data/pyq-data.json";
-import { fetchRecentResourcesFromDrive } from "../lib/driveApi";
+import { fetchRecentResourcesFromDrive, prefetchPdf } from "../lib/driveApi";
 import PdfPreviewModal from "./PdfPreviewModal";
 
 const FALLBACK_RESOURCES = [
@@ -138,6 +138,8 @@ export default function RecentResources() {
                   href={resource.viewUrl || "#"}
                   target={isExternal ? "_blank" : "_self"}
                   rel={isExternal ? "noopener noreferrer" : ""}
+                  onMouseEnter={isExternal ? () => prefetchPdf(resource) : undefined}
+                  onFocus={isExternal ? () => prefetchPdf(resource) : undefined}
                   onClick={
                     isExternal
                       ? (e) => {

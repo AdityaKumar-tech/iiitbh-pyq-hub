@@ -1,5 +1,6 @@
 // src/components/ResourceRow.jsx
 import { Download, Eye, FileText } from "lucide-react";
+import { prefetchPdf } from "../lib/driveApi";
 
 export default function ResourceRow({ resource, Icon = FileText, badge, onPreview, onDownload }) {
   return (
@@ -44,6 +45,8 @@ export default function ResourceRow({ resource, Icon = FileText, badge, onPrevie
           href={resource.viewUrl || "#"}
           target="_blank"
           rel="noopener noreferrer"
+          onMouseEnter={onPreview ? () => prefetchPdf(resource) : undefined}
+          onFocus={onPreview ? () => prefetchPdf(resource) : undefined}
           onClick={onPreview ? (e) => { e.preventDefault(); onPreview(resource); } : undefined}
           aria-label={`Preview ${resource.title}`}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-muted border border-line/60 bg-surface hover:bg-surface-2 hover:text-ink transition-all duration-200"

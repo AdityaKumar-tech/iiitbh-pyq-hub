@@ -11,7 +11,7 @@ export async function fetchPYQsFromDrive(folderId) {
 
   try {
     const query = `'${folderId}' in parents and trashed = false`;
-    const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&key=${apiKey}&fields=files(id,name,mimeType,webViewLink,webContentLink,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`;
+    const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&key=${apiKey}&fields=files(id,name,mimeType,size,webViewLink,webContentLink,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`;
 
     const response = await fetch(url);
     if (!response.ok) {
@@ -25,6 +25,7 @@ export async function fetchPYQsFromDrive(folderId) {
       meta: `Updated ${new Date(file.modifiedTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
       type: "pyqs",
       mimeType: file.mimeType,
+      fileSize: file.size ? Number(file.size) : null,
       viewUrl: file.webViewLink,
       downloadUrl: file.webContentLink
     }));
@@ -85,7 +86,7 @@ export async function fetchRecentResourcesFromDrive(pyqData) {
       const chunk = uniqueTargets.slice(i, i + CHUNK_SIZE);
       const chunkPromises = chunk.map(async (target) => {
         const query = `'${target.folderId}' in parents and trashed = false`;
-        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&key=${apiKey}&fields=files(id,name,mimeType,webViewLink,webContentLink,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`;
+        const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(query)}&key=${apiKey}&fields=files(id,name,mimeType,size,webViewLink,webContentLink,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true`;
 
         try {
           const response = await fetch(url);
@@ -104,6 +105,7 @@ export async function fetchRecentResourcesFromDrive(pyqData) {
             subInfo: `Sem ${target.semNumber} • ${target.subjectName}`,
             modifiedTime: file.modifiedTime,
             mimeType: file.mimeType,
+            fileSize: file.size ? Number(file.size) : null,
             color: target.type === "PYQ" ? "from-emerald-500 to-teal-500" : "from-indigo-500 to-violet-500",
             viewUrl: file.webViewLink,
             downloadUrl: file.webContentLink,
@@ -132,4 +134,124 @@ export function getDrivePdfUrl(fileId) {
   const apiKey = import.meta.env.VITE_GOOGLE_DRIVE_API_KEY;
   if (!fileId || !apiKey) return null;
   return `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&key=${encodeURIComponent(apiKey)}&supportsAllDrives=true`;
+}
+
+const MAX_CACHED_PDFS = 12;
+const pdfBlobCache = new Map();
+const inFlightPdfRequests = new Map();
+const pdfProgressListeners = new Map();
+
+function notifyProgress(fileId, pct) {
+  const listeners = pdfProgressListeners.get(fileId);
+  if (!listeners) return;
+  for (const cb of listeners) {
+    cb(pct);
+  }
+}
+
+function setCachedPdfUrl(fileId, blobUrl) {
+  if (pdfBlobCache.has(fileId)) {
+    pdfBlobCache.delete(fileId);
+  } else if (pdfBlobCache.size >= MAX_CACHED_PDFS) {
+    const oldestKey = pdfBlobCache.keys().next().value;
+    const oldestUrl = pdfBlobCache.get(oldestKey);
+    pdfBlobCache.delete(oldestKey);
+    if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+  }
+  pdfBlobCache.set(fileId, blobUrl);
+}
+
+export function getCachedPdfUrl(fileId) {
+  if (!fileId || !pdfBlobCache.has(fileId)) return null;
+  const url = pdfBlobCache.get(fileId);
+  // Refresh LRU position
+  pdfBlobCache.delete(fileId);
+  pdfBlobCache.set(fileId, url);
+  return url;
+}
+
+export function isPdfFile(resource) {
+  if (!resource) return false;
+  if (resource.mimeType === "application/pdf") return true;
+  return Boolean(resource.title?.toLowerCase().endsWith(".pdf"));
+}
+
+export async function fetchPdfBlobUrl(fileId, { expectedSize = null, onProgress } = {}) {
+  const cached = getCachedPdfUrl(fileId);
+  if (cached) {
+    onProgress?.(100);
+    return cached;
+  }
+
+  const url = getDrivePdfUrl(fileId);
+  if (!url) {
+    throw new Error("Missing Google Drive file ID or API key.");
+  }
+
+  if (onProgress) {
+    let listeners = pdfProgressListeners.get(fileId);
+    if (!listeners) {
+      listeners = new Set();
+      pdfProgressListeners.set(fileId, listeners);
+    }
+    listeners.add(onProgress);
+  }
+
+  let requestPromise = inFlightPdfRequests.get(fileId);
+  if (!requestPromise) {
+    requestPromise = (async () => {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Unable to fetch PDF (HTTP ${response.status}).`);
+      }
+
+      const contentLength = Number(response.headers.get("content-length")) || expectedSize || 0;
+      if (!response.body) {
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+        setCachedPdfUrl(fileId, blobUrl);
+        return blobUrl;
+      }
+
+      const reader = response.body.getReader();
+      const chunks = [];
+      let received = 0;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.byteLength;
+        if (contentLength > 0) {
+          notifyProgress(fileId, Math.min(99, Math.round((received / contentLength) * 100)));
+        }
+      }
+
+      const blob = new Blob(chunks, { type: "application/pdf" });
+      const blobUrl = URL.createObjectURL(blob);
+      setCachedPdfUrl(fileId, blobUrl);
+      return blobUrl;
+    })().finally(() => {
+      inFlightPdfRequests.delete(fileId);
+      pdfProgressListeners.delete(fileId);
+    });
+
+    inFlightPdfRequests.set(fileId, requestPromise);
+  }
+
+  try {
+    const blobUrl = await requestPromise;
+    onProgress?.(100);
+    return blobUrl;
+  } finally {
+    if (onProgress) {
+      pdfProgressListeners.get(fileId)?.delete(onProgress);
+    }
+  }
+}
+
+export function prefetchPdf(resource) {
+  if (!resource?.id || !isPdfFile(resource)) return;
+  if (getCachedPdfUrl(resource.id) || inFlightPdfRequests.has(resource.id)) return;
+  fetchPdfBlobUrl(resource.id, { expectedSize: resource.fileSize }).catch(() => {});
 }
